@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Impact Club</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root { --green:#1E7F5C; --green-light:#DDEFE7; --text:#222; --muted:#6b6b6b; --line:#e3e3e3; --err:#C0392B; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Sarabun',system-ui,sans-serif; color:var(--text); background:#f6f8f7; font-size:16px; }
+  header { background:var(--green); color:#fff; padding:16px 20px; }
+  header h1 { margin:0; font-size:18px; font-weight:700; }
+  header p { margin:2px 0 0; font-size:13px; opacity:.85; }
+  main { padding:16px; max-width:560px; margin:0 auto; }
+  .card { background:#fff; border-radius:14px; padding:18px; box-shadow:0 1px 3px rgba(0,0,0,.06); margin-bottom:14px; }
+  h2 { font-size:18px; margin:0 0 6px; }
+  .muted { color:var(--muted); font-size:14px; }
+  label { display:block; font-weight:600; margin:14px 0 6px; font-size:15px; }
+  .req::after { content:' *'; color:var(--err); }
+  input[type=text], input[type=email], select, textarea {
+    width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:#fff; }
+  textarea { min-height:80px; resize:vertical; }
+  .checks label { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:8px 0; }
+  .checks input { margin-top:4px; width:18px; height:18px; flex:0 0 auto; accent-color:var(--green); }
+  .consent { background:var(--green-light); border-radius:10px; padding:12px; font-size:14px; margin-top:16px; }
+  .consent label { display:flex; gap:10px; font-weight:600; margin:10px 0 0; }
+  .consent input { width:18px; height:18px; accent-color:var(--green); }
+  button { width:100%; padding:13px; border:0; border-radius:10px; font:inherit; font-weight:700; font-size:16px;
+    background:var(--green); color:#fff; margin-top:18px; cursor:pointer; }
+  button.secondary { background:#eee; color:var(--text); margin-top:10px; }
+  button:disabled { opacity:.55; }
+  .err { color:var(--err); font-size:14px; margin-top:10px; min-height:1em; }
+  .event-img { width:100%; border-radius:10px; margin-bottom:10px; display:block; }
+  .meta { font-size:15px; margin:4px 0; }
+  .done { text-align:center; padding:28px 18px; }
+  .done .icon { font-size:52px; }
+  .nps { display:grid; grid-template-columns:repeat(11,1fr); gap:4px; }
+  .nps button { margin:0; padding:11px 0; background:#eee; color:var(--text); font-weight:600; font-size:15px; border-radius:8px; }
+  .nps button.on { background:var(--green); color:#fff; }
+  .nps-ends { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:6px; }
+  .hint { font-size:13px; color:var(--muted); font-weight:400; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Social Impact Club</h1>
+  <p>เครือข่ายเพื่อสร้างผลกระทบทางสังคมร่วมกัน</p>
+</header>
+<main id="app"><div class="card muted">กำลังโหลด…</div></main>
+
+<script>
+/* ===== ตั้งค่า: ใส่ค่าของคุณ 2 บรรทัดนี้ ===== */
+const LIFF_ID = '2013242602-qpCoiiiO';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzza0Ogsi4AeKCf__4wyQhxEETEI9Af9wPB-ohMnbC9MhRSic_8YL9p3rZTSrTli5GV/exec';
+/* ============================================ */
+
+const app = document.getElementById('app');
+let idToken = '', ctx = null, page = 'member', eventId = '';
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(action, data) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action, idToken, eventId }, data || {})),
+  });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด กรุณาลองใหม่');
+  return j;
+}
+
+function closeBtn() {
+  return `<button class="secondary" onclick="liff.closeWindow()">ปิดหน้านี้</button>`;
+}
+function showDone(icon, title, msg) {
+  app.innerHTML = `<div class="card done"><div class="icon">${icon}</div><h2>${esc(title)}</h2>
+    <p class="muted">${esc(msg || '')}</p>${closeBtn()}</div>`;
+}
+function showError(msg) {
+  app.innerHTML = `<div class="card done"><div class="icon">⚠️</div><h2>ขออภัย</h2>
+    <p class="muted">${esc(msg)}</p>${closeBtn()}</div>`;
+}
+function eventCardHtml(e) {
+  return `<div class="card">
+    ${e.imageUrl ? `<img class="event-img" src="${esc(e.imageUrl)}" alt="">` : ''}
+    <h2>${esc(e.title)}</h2>
+    <div class="meta">📅 ${esc(e.dateText)}${e.time ? ' &nbsp;' + esc(e.time) + ' น.' : ''}</div>
+    ${e.venue ? `<div class="meta">📍 ${esc(e.venue)}</div>` : ''}
+    ${e.speaker ? `<div class="meta">🎤 ${esc(e.speaker)}</div>` : ''}
+    ${e.description ? `<p class="muted">${esc(e.description)}</p>` : ''}
+  </div>`;
+}
+async function postToChat(textMsg) {
+  try {
+    const c = liff.getContext();
+    if (c && (c.type === 'group' || c.type === 'room' || c.type === 'utou') && liff.isApiAvailable('sendMessages') !== false) {
+      await liff.sendMessages([{ type: 'text', text: textMsg }]);
+    }
+  } catch (e) { /* ignore – registration is already saved */ }
+}
+
+/* ---------- Member form ---------- */
+function renderMemberForm(afterSave, note) {
+  const m = ctx.member || {};
+  const o = ctx.options;
+  const checkGroup = (name, items, picked, otherName, otherVal) => `
+    <div class="checks" id="${name}">
+      ${items.concat(['อื่นๆ']).map(t => `<label><input type="checkbox" name="${name}" value="${esc(t)}" ${picked.indexOf(t) >= 0 ? 'checked' : ''}>${esc(t)}</label>`).join('')}
+    </div>
+    <input type="text" name="${otherName}" placeholder="โปรดระบุ" value="${esc(otherVal)}" style="display:none">`;
+  app.innerHTML = `
+    ${note ? `<div class="card" style="background:#FFF4E5">${esc(note)}</div>` : ''}
+    <div class="card">
+      <h2>${ctx.member ? 'แก้ไขข้อมูลสมาชิก' : 'สมัครสมาชิก'}</h2>
+      <p class="muted">กรอกครั้งเดียว ใช้ลงทะเบียนได้ทุกกิจกรรม</p>
+      <form id="f" novalidate>
+        <label class="req">ชื่อ</label><input type="text" name="firstName" value="${esc(m.firstName)}" autocomplete="given-name">
+        <label class="req">นามสกุล</label><input type="text" name="lastName" value="${esc(m.lastName)}" autocomplete="family-name">
+        <label class="req">ชื่อเล่น / ชื่อที่ต้องการให้เรียก</label><input type="text" name="nickname" value="${esc(m.nickname)}">
+        <label class="req">องค์กร</label><input type="text" name="organization" value="${esc(m.organization)}" placeholder="หากไม่มี ให้ใส่ ‘อิสระ’">
+        <label class="req">ประเภทองค์กร</label>
+        <select name="orgType"><option value="">— เลือก —</option>
+          ${o.orgTypes.map(t => `<option ${t === m.orgType ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+        </select>
+        <label class="req">ตำแหน่ง / บทบาท</label><input type="text" name="role" value="${esc(m.role)}">
+        <label class="req">ประเด็นที่ทำงาน <span class="hint">(เลือกได้ไม่เกิน ${o.maxFocus} ข้อ)</span></label>
+        ${checkGroup('focus', o.focusAreas, m.focusAreas || [], 'focusOther', m.focusOther)}
+        <label class="req">กลุ่มผู้รับประโยชน์ <span class="hint">(เลือกได้ไม่เกิน ${o.maxBenef} ข้อ)</span></label>
+        ${checkGroup('benef', o.beneficiaries, m.beneficiaries || [], 'beneficiaryOther', m.beneficiaryOther)}
+        <label class="req">อีเมล</label><input type="email" name="email" value="${esc(m.email)}" autocomplete="email" inputmode="email">
+        <div class="consent">
+          <div>${esc(o.pdpaText)}</div>
+          <label><input type="checkbox" name="pdpa" ${ctx.member ? 'checked' : ''}> ข้าพเจ้ายินยอม</label>
+        </div>
+        <div class="err" id="err"></div>
+        <button type="submit" id="save">บันทึกข้อมูล</button>
+      </form>
+    </div>`;
+
+  const f = document.getElementById('f');
+  const setupGroup = (name, max, otherName) => {
+    const bx = [...f.querySelectorAll('input[name=' + name + ']')];
+    const limit = () => {
+      const n = bx.filter(b => b.checked).length;
+      bx.forEach(b => { b.disabled = !b.checked && n >= max; });
+      f.elements[otherName].style.display = bx.find(b => b.value === 'อื่นๆ').checked ? 'block' : 'none';
+    };
+    bx.forEach(b => b.addEventListener('change', limit));
+    limit();
+    return bx;
+  };
+  const boxes = setupGroup('focus', o.maxFocus, 'focusOther');
+  const bboxes = setupGroup('benef', o.maxBenef, 'beneficiaryOther');
+
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const err = document.getElementById('err'), btn = document.getElementById('save');
+    const val = n => f.elements[n].value.trim();
+    const member = {
+      firstName: val('firstName'), lastName: val('lastName'), nickname: val('nickname'),
+      organization: val('organization'), orgType: f.elements.orgType.value, role: val('role'),
+      focusAreas: boxes.filter(b => b.checked).map(b => b.value), focusOther: val('focusOther'),
+      beneficiaries: bboxes.filter(b => b.checked).map(b => b.value), beneficiaryOther: val('beneficiaryOther'),
+      email: val('email'), pdpaConsent: f.elements.pdpa.checked,
+    };
+    if (!member.firstName || !member.lastName || !member.nickname || !member.organization || !member.orgType || !member.role || !member.email)
+      return err.textContent = 'กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบ';
+    if (!member.focusAreas.length) return err.textContent = 'กรุณาเลือกประเด็นที่ทำงานอย่างน้อย 1 ข้อ';
+    if (member.focusAreas.indexOf('อื่นๆ') >= 0 && !member.focusOther) return err.textContent = 'กรุณาระบุประเด็น ‘อื่นๆ’';
+    if (!member.beneficiaries.length) return err.textContent = 'กรุณาเลือกกลุ่มผู้รับประโยชน์อย่างน้อย 1 ข้อ';
+    if (member.beneficiaries.indexOf('อื่นๆ') >= 0 && !member.beneficiaryOther) return err.textContent = 'กรุณาระบุกลุ่มผู้รับประโยชน์ ‘อื่นๆ’';
+    if (!member.pdpaConsent) return err.textContent = 'กรุณาทำเครื่องหมายยินยอมก่อนบันทึก';
+    err.textContent = ''; btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+    try {
+      const r = await api('saveMember', { member });
+      ctx.member = r.member;
+      if (afterSave) return afterSave();
+      if (r.isNew) postToChat(`🙋 สวัสดีครับ ผม/ดิฉัน ${r.member.nickname} จาก ${r.member.organization} สมัครสมาชิก Social Impact Club แล้ว`);
+      showDone('✅', r.isNew ? 'สมัครสมาชิกเรียบร้อย' : 'บันทึกข้อมูลแล้ว', 'ขอบคุณ ' + r.member.nickname + ' ที่ร่วมเป็นส่วนหนึ่งของเครือข่าย');
+    } catch (e) {
+      err.textContent = e.message; btn.disabled = false; btn.textContent = 'บันทึกข้อมูล';
+    }
+  });
+}
+
+/* ---------- Register ---------- */
+function renderRegister() {
+  const e = ctx.event;
+  if (ctx.registration) {
+    app.innerHTML = eventCardHtml(e) + `<div class="card done"><div class="icon">✅</div><h2>คุณลงทะเบียนแล้ว</h2>
+      <p class="muted">เจอกันในงานนะครับ</p>${closeBtn()}</div>`;
+    return;
+  }
+  if (e.status !== 'open') return showError('กิจกรรมนี้ปิดรับลงทะเบียนแล้ว');
+  app.innerHTML = eventCardHtml(e) + `<div class="card">
+      <p>ลงทะเบียนในชื่อ <b>${esc(ctx.member.nickname)}</b> (${esc(ctx.member.organization)})</p>
+      <div class="err" id="err"></div>
+      <button id="go">ยืนยันลงทะเบียน</button>
+      <button class="secondary" onclick="renderMemberForm(renderRegister)">แก้ไขข้อมูลของฉัน</button></div>`;
+  document.getElementById('go').onclick = async ev => {
+    ev.target.disabled = true; ev.target.textContent = 'กำลังลงทะเบียน…';
+    try {
+      const r = await api('register');
+      if (!r.already && r.postToChat) await postToChat(`✅ ${r.nickname} ลงทะเบียน “${r.event.title}” แล้ว`);
+      showDone('🎉', 'ลงทะเบียนเรียบร้อย', `${e.title}\n${e.dateText}`);
+    } catch (err) {
+      document.getElementById('err').textContent = err.message;
+      ev.target.disabled = false; ev.target.textContent = 'ยืนยันลงทะเบียน';
+    }
+  };
+}
+
+/* ---------- Check-in ---------- */
+function renderCheckin() {
+  const e = ctx.event;
+  if (ctx.registration && ctx.registration.checkedIn) return showDone('👋', 'คุณเช็คอินแล้ว', 'ยินดีต้อนรับสู่ ' + e.title);
+  app.innerHTML = eventCardHtml(e) + `<div class="card">
+      <p>เช็คอินในชื่อ <b>${esc(ctx.member.nickname)}</b> (${esc(ctx.member.organization)})</p>
+      ${ctx.registration ? '' : '<p class="muted">คุณยังไม่ได้ลงทะเบียนล่วงหน้า ระบบจะบันทึกเป็น Walk-in</p>'}
+      <div class="err" id="err"></div>
+      <button id="go">ยืนยันเช็คอิน</button></div>`;
+  document.getElementById('go').onclick = async ev => {
+    ev.target.disabled = true; ev.target.textContent = 'กำลังเช็คอิน…';
+    try {
+      await api('checkin');
+      showDone('👋', 'เช็คอินเรียบร้อย', 'ยินดีต้อนรับ ' + ctx.member.nickname + ' สู่ ' + e.title);
+    } catch (err) {
+      document.getElementById('err').textContent = err.message;
+      ev.target.disabled = false; ev.target.textContent = 'ยืนยันเช็คอิน';
+    }
+  };
+}
+
+/* ---------- Feedback ---------- */
+function renderFeedback() {
+  const e = ctx.event;
+  if (!ctx.registration || !ctx.registration.checkedIn) return showError('แบบประเมินนี้สำหรับผู้ที่เช็คอินเข้างานแล้วเท่านั้น');
+  let score = null;
+  app.innerHTML = `<div class="card"><h2>แบบประเมินกิจกรรม</h2><p class="muted">${esc(e.title)} · ${esc(e.dateText)}</p>
+    ${ctx.feedbackDone ? '<p class="muted">คุณเคยส่งแบบประเมินแล้ว ส่งอีกครั้งเพื่อแก้ไขได้</p>' : ''}
+    <label class="req">1. คุณมีแนวโน้มที่จะแนะนำกิจกรรมนี้ให้เพื่อนหรือเพื่อนร่วมงานมากน้อยเพียงใด?</label>
+    <div class="hint" style="margin-bottom:8px">ความเต็มใจที่จะแนะนำกิจกรรมนี้</div>
+    <div class="nps">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}</div>
+    <div class="nps-ends"><span>ไม่แนะนำเลย</span><span>แนะนำแน่นอน</span></div>
+    <label class="req">2. อะไรคือเหตุผลหลักที่ทำให้คุณให้คะแนนเช่นนี้?</label>
+    <textarea id="reason"></textarea>
+    <div class="err" id="err"></div>
+    <button id="go">ส่งแบบประเมิน</button></div>`;
+  const g = document.querySelector('.nps');
+  g.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    score = Number(b.dataset.n);
+    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', Number(x.dataset.n) === score));
+  });
+  document.getElementById('go').onclick = async ev => {
+    const err = document.getElementById('err');
+    const reason = document.getElementById('reason').value.trim();
+    if (score === null) return err.textContent = 'กรุณาเลือกคะแนน 0–10';
+    if (!reason) return err.textContent = 'กรุณาบอกเหตุผลที่ให้คะแนนนี้';
+    ev.target.disabled = true; ev.target.textContent = 'กำลังส่ง…';
+    try {
+      await api('feedback', { feedback: { npsScore: score, reason } });
+      showDone('🙏', 'ขอบคุณสำหรับความคิดเห็น', 'เราจะนำไปพัฒนากิจกรรมครั้งต่อไปให้ดียิ่งขึ้น');
+    } catch (e2) {
+      err.textContent = e2.message; ev.target.disabled = false; ev.target.textContent = 'ส่งแบบประเมิน';
+    }
+  };
+}
+
+/* ---------- Start ---------- */
+async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    const p = new URLSearchParams(location.search);
+    page = p.get('page') || 'member';
+    eventId = p.get('event') || '';
+    idToken = liff.getIDToken();
+    ctx = await api('context');
+
+    if (page === 'member') return renderMemberForm();
+    if (!ctx.event) return showError('ไม่พบกิจกรรม');
+    const next = { register: renderRegister, checkin: renderCheckin, feedback: renderFeedback }[page];
+    if (!next) return showError('ไม่พบหน้านี้');
+    if (!ctx.member) {
+      if (page === 'feedback') return showError('ไม่พบข้อมูลสมาชิกของคุณ');
+      return renderMemberForm(next, 'กรุณาสมัครสมาชิกก่อน (ครั้งเดียว) แล้วระบบจะพาไปขั้นตอนถัดไป');
+    }
+    next();
+  } catch (e) {
+    showError(e.message || 'เกิดข้อผิดพลาด');
+  }
+}
+main();
+</script>
+</body>
+</html>
