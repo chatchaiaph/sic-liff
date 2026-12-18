@@ -46,7 +46,6 @@
 <body>
 <header>
   <h1>Social Impact Club</h1>
-  <p>เครือข่ายเพื่อสร้างผลกระทบทางสังคมร่วมกัน</p>
 </header>
 <main id="app"><div class="card muted">กำลังโหลด…</div></main>
 
@@ -75,9 +74,52 @@ async function api(action, data) {
 function closeBtn() {
   return `<button class="secondary" onclick="liff.closeWindow()">ปิดหน้านี้</button>`;
 }
-function showDone(icon, title, msg) {
+function showDone(icon, title, msg, extraHtml) {
   app.innerHTML = `<div class="card done"><div class="icon">${icon}</div><h2>${esc(title)}</h2>
-    <p class="muted">${esc(msg || '')}</p>${closeBtn()}</div>`;
+    <p class="muted">${esc(msg || '')}</p>${extraHtml || ''}${closeBtn()}</div>`;
+}
+
+/* ---------- Invite a friend (LINE share target picker) ---------- */
+function inviteBtnHtml() {
+  return `<button id="invite">ชวนเพื่อน</button><div class="err" id="inviteErr"></div>`;
+}
+function bindInvite(e) {
+  const btn = document.getElementById('invite');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const err = document.getElementById('inviteErr');
+    err.textContent = '';
+    if (!liff.isApiAvailable('shareTargetPicker')) {
+      err.textContent = 'อุปกรณ์นี้ยังไม่รองรับ กรุณาส่งต่อการ์ดกิจกรรมในกลุ่มให้เพื่อนแทน';
+      return;
+    }
+    const row = (icon, val) => val ? { type: 'box', layout: 'baseline', spacing: 'sm', contents: [
+      { type: 'text', text: icon, size: 'sm', flex: 0 },
+      { type: 'text', text: String(val), size: 'sm', wrap: true, color: '#444444', flex: 1 }] } : null;
+    const bubble = {
+      type: 'bubble',
+      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
+        { type: 'text', text: '🙌 ' + (ctx.member ? ctx.member.nickname : 'เพื่อน') + ' ชวนคุณมาร่วมงาน', size: 'xs', weight: 'bold', color: '#E8590C', wrap: true },
+        { type: 'text', text: String(e.title || '-'), weight: 'bold', size: 'lg', wrap: true },
+        row('📅', e.dateText + (e.time ? '  ' + e.time + ' น.' : '')),
+        row('📍', e.venue),
+        row('🎤', e.speaker),
+        { type: 'text', text: 'Social Impact Club', size: 'xxs', color: '#999999' },
+      ].filter(Boolean) },
+      footer: { type: 'box', layout: 'vertical', contents: [
+        { type: 'button', style: 'primary', color: '#1E7F5C', action: { type: 'uri', label: 'ลงทะเบียน',
+          uri: 'https://liff.line.me/' + LIFF_ID + '?page=register&event=' + encodeURIComponent(e.eventId) } }] },
+    };
+    if (e.imageUrl && /^https:\/\//.test(e.imageUrl)) {
+      bubble.hero = { type: 'image', url: e.imageUrl, size: 'full', aspectRatio: '20:13', aspectMode: 'cover' };
+    }
+    try {
+      const res = await liff.shareTargetPicker([{ type: 'flex', altText: 'ชวนไปงาน: ' + e.title, contents: bubble }]);
+      if (res) btn.textContent = 'ส่งแล้ว ชวนเพื่อนเพิ่ม';
+    } catch (x) {
+      err.textContent = 'ส่งไม่สำเร็จ กรุณาลองใหม่';
+    }
+  };
 }
 function showError(msg) {
   app.innerHTML = `<div class="card done"><div class="icon">⚠️</div><h2>ขออภัย</h2>
@@ -90,6 +132,7 @@ function eventCardHtml(e) {
     <div class="meta">📅 ${esc(e.dateText)}${e.time ? ' &nbsp;' + esc(e.time) + ' น.' : ''}</div>
     ${e.venue ? `<div class="meta">📍 ${esc(e.venue)}</div>` : ''}
     ${e.speaker ? `<div class="meta">🎤 ${esc(e.speaker)}</div>` : ''}
+    <div class="meta">👥 ลงทะเบียนแล้ว ${esc(e.registered)}${e.capacity ? ' / ' + esc(e.capacity) : ''} คน</div>
     ${e.description ? `<p class="muted">${esc(e.description)}</p>` : ''}
   </div>`;
 }
@@ -178,7 +221,6 @@ function renderMemberForm(afterSave, note) {
       const r = await api('saveMember', { member });
       ctx.member = r.member;
       if (afterSave) return afterSave();
-      if (r.isNew) postToChat(`🙋 สวัสดีครับ ผม/ดิฉัน ${r.member.nickname} จาก ${r.member.organization} สมัครสมาชิก Social Impact Club แล้ว`);
       showDone('✅', r.isNew ? 'สมัครสมาชิกเรียบร้อย' : 'บันทึกข้อมูลแล้ว', 'ขอบคุณ ' + r.member.nickname + ' ที่ร่วมเป็นส่วนหนึ่งของเครือข่าย');
     } catch (e) {
       err.textContent = e.message; btn.disabled = false; btn.textContent = 'บันทึกข้อมูล';
@@ -190,8 +232,30 @@ function renderMemberForm(afterSave, note) {
 function renderRegister() {
   const e = ctx.event;
   if (ctx.registration) {
+    const canCancel = !ctx.registration.checkedIn;
     app.innerHTML = eventCardHtml(e) + `<div class="card done"><div class="icon">✅</div><h2>คุณลงทะเบียนแล้ว</h2>
-      <p class="muted">เจอกันในงานนะครับ</p>${closeBtn()}</div>`;
+      <p class="muted">เจอกันในงานนะครับ</p>
+      <div class="err" id="err"></div>
+      ${inviteBtnHtml()}
+      ${closeBtn()}
+      ${canCancel ? '<button class="secondary" id="cancel" style="color:var(--err)">ยกเลิกการลงทะเบียน</button>' : ''}</div>`;
+    bindInvite(e);
+    const btn = document.getElementById('cancel');
+    if (btn) btn.onclick = async () => {
+      if (!btn.dataset.confirm) {
+        btn.dataset.confirm = '1';
+        btn.textContent = 'แตะอีกครั้งเพื่อยืนยันการยกเลิก';
+        return;
+      }
+      btn.disabled = true; btn.textContent = 'กำลังยกเลิก…';
+      try {
+        await api('cancel');
+        showDone('👋', 'ยกเลิกการลงทะเบียนแล้ว', 'หากเปลี่ยนใจ ลงทะเบียนใหม่ได้จากการ์ดกิจกรรม หรือพิมพ์ #กิจกรรม ในกลุ่ม');
+      } catch (err) {
+        document.getElementById('err').textContent = err.message;
+        btn.disabled = false; btn.textContent = 'ยกเลิกการลงทะเบียน'; delete btn.dataset.confirm;
+      }
+    };
     return;
   }
   if (e.status !== 'open') return showError('กิจกรรมนี้ปิดรับลงทะเบียนแล้ว');
@@ -204,8 +268,8 @@ function renderRegister() {
     ev.target.disabled = true; ev.target.textContent = 'กำลังลงทะเบียน…';
     try {
       const r = await api('register');
-      if (!r.already && r.postToChat) await postToChat(`✅ ${r.nickname} ลงทะเบียน “${r.event.title}” แล้ว`);
-      showDone('🎉', 'ลงทะเบียนเรียบร้อย', `${e.title}\n${e.dateText}`);
+      showDone('🎉', 'ลงทะเบียนเรียบร้อย', `${e.title} · ${e.dateText}`, inviteBtnHtml());
+      bindInvite(e);
     } catch (err) {
       document.getElementById('err').textContent = err.message;
       ev.target.disabled = false; ev.target.textContent = 'ยืนยันลงทะเบียน';
