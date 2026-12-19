@@ -169,10 +169,12 @@ function renderMemberForm(afterSave, note) {
           ${o.orgTypes.map(t => `<option ${t === m.orgType ? 'selected' : ''}>${esc(t)}</option>`).join('')}
         </select>
         <label class="req">ตำแหน่ง / บทบาท</label><input type="text" name="role" value="${esc(m.role)}">
-        <label class="req">ประเด็นที่ทำงาน <span class="hint">(เลือกได้ไม่เกิน ${o.maxFocus} ข้อ)</span></label>
+        <div id="issueSection">
+        <label class="req">ประเด็นที่ทำงาน/สนใจ <span class="hint">(เลือกได้ไม่เกิน ${o.maxFocus} ข้อ)</span></label>
         ${checkGroup('focus', o.focusAreas, m.focusAreas || [], 'focusOther', m.focusOther)}
-        <label class="req">กลุ่มผู้รับประโยชน์ <span class="hint">(เลือกได้ไม่เกิน ${o.maxBenef} ข้อ)</span></label>
+        <label class="req">กลุ่มที่อยากช่วยเหลือ/สนใจ <span class="hint">(เลือกได้ไม่เกิน ${o.maxBenef} ข้อ)</span></label>
         ${checkGroup('benef', o.beneficiaries, m.beneficiaries || [], 'beneficiaryOther', m.beneficiaryOther)}
+        </div>
         <label class="req">อีเมล</label><input type="email" name="email" value="${esc(m.email)}" autocomplete="email" inputmode="email">
         <div class="consent">
           <div>${esc(o.pdpaText)}</div>
@@ -197,6 +199,11 @@ function renderMemberForm(afterSave, note) {
   };
   const boxes = setupGroup('focus', o.maxFocus, 'focusOther');
   const bboxes = setupGroup('benef', o.maxBenef, 'beneficiaryOther');
+  // Companies and government agencies skip the issue and beneficiary questions
+  const skipIssues = () => /บริษัท|ภาครัฐ/.test(f.elements.orgType.value);
+  const toggleIssues = () => { document.getElementById('issueSection').style.display = skipIssues() ? 'none' : 'block'; };
+  f.elements.orgType.addEventListener('change', toggleIssues);
+  toggleIssues();
 
   f.addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -205,16 +212,18 @@ function renderMemberForm(afterSave, note) {
     const member = {
       firstName: val('firstName'), lastName: val('lastName'), nickname: val('nickname'),
       organization: val('organization'), orgType: f.elements.orgType.value, role: val('role'),
-      focusAreas: boxes.filter(b => b.checked).map(b => b.value), focusOther: val('focusOther'),
-      beneficiaries: bboxes.filter(b => b.checked).map(b => b.value), beneficiaryOther: val('beneficiaryOther'),
+      focusAreas: skipIssues() ? [] : boxes.filter(b => b.checked).map(b => b.value), focusOther: skipIssues() ? '' : val('focusOther'),
+      beneficiaries: skipIssues() ? [] : bboxes.filter(b => b.checked).map(b => b.value), beneficiaryOther: skipIssues() ? '' : val('beneficiaryOther'),
       email: val('email'), pdpaConsent: f.elements.pdpa.checked,
     };
     if (!member.firstName || !member.lastName || !member.nickname || !member.organization || !member.orgType || !member.role || !member.email)
       return err.textContent = 'กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบ';
-    if (!member.focusAreas.length) return err.textContent = 'กรุณาเลือกประเด็นที่ทำงานอย่างน้อย 1 ข้อ';
-    if (member.focusAreas.indexOf('อื่นๆ') >= 0 && !member.focusOther) return err.textContent = 'กรุณาระบุประเด็น ‘อื่นๆ’';
-    if (!member.beneficiaries.length) return err.textContent = 'กรุณาเลือกกลุ่มผู้รับประโยชน์อย่างน้อย 1 ข้อ';
-    if (member.beneficiaries.indexOf('อื่นๆ') >= 0 && !member.beneficiaryOther) return err.textContent = 'กรุณาระบุกลุ่มผู้รับประโยชน์ ‘อื่นๆ’';
+    if (!skipIssues()) {
+      if (!member.focusAreas.length) return err.textContent = 'กรุณาเลือกประเด็นที่ทำงาน/สนใจอย่างน้อย 1 ข้อ';
+      if (member.focusAreas.indexOf('อื่นๆ') >= 0 && !member.focusOther) return err.textContent = 'กรุณาระบุประเด็น ‘อื่นๆ’';
+      if (!member.beneficiaries.length) return err.textContent = 'กรุณาเลือกกลุ่มที่อยากช่วยเหลือ/สนใจอย่างน้อย 1 ข้อ';
+      if (member.beneficiaries.indexOf('อื่นๆ') >= 0 && !member.beneficiaryOther) return err.textContent = 'กรุณาระบุกลุ่ม ‘อื่นๆ’';
+    }
     if (!member.pdpaConsent) return err.textContent = 'กรุณาทำเครื่องหมายยินยอมก่อนบันทึก';
     err.textContent = ''; btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
     try {
