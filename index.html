@@ -79,6 +79,29 @@ function showDone(icon, title, msg, extraHtml) {
     <p class="muted">${esc(msg || '')}</p>${extraHtml || ''}${closeBtn()}</div>`;
 }
 
+/* ---------- Who's coming ---------- */
+const ATTENDEES_BEFORE_SCROLL = 12;   // above this, the grid scrolls inside a box about 3.5 rows tall
+function attendeesHtml() {
+  const list = ctx.attendees || [];
+  if (!list.length) return '';
+  const avatar = a => a.pictureUrl
+    ? `<img src="${esc(a.pictureUrl)}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover">`
+    : `<div style="width:48px;height:48px;border-radius:50%;background:var(--green-light);color:var(--green);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px">${esc(Array.from(a.nickname || '?')[0] || '?')}</div>`;
+  const one = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%';
+  const cell = a => `<div style="display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center">
+      ${avatar(a)}
+      <div style="font-size:13px;margin-top:4px;${one}">${esc(a.nickname)}</div>
+      ${a.organization ? `<div class="muted" style="font-size:11px;${one}">${esc(a.organization)}</div>` : ''}
+    </div>`;
+  const scroll = list.length > ATTENDEES_BEFORE_SCROLL;
+  return `<div class="card"><h2 style="font-size:16px">👥 ผู้ลงทะเบียน (${list.length}${ctx.event.capacity ? ' / ' + esc(ctx.event.capacity) : ''} คน)</h2>
+    <div style="${scroll ? 'max-height:330px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 2px;' : ''}margin-top:12px">
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px">${list.map(cell).join('')}</div>
+    </div>
+    ${scroll ? `<p class="muted" style="text-align:center;font-size:12px;margin:8px 0 0">↕ เลื่อนดูเพิ่ม</p>` : ''}
+  </div>`;
+}
+
 /* ---------- Invite a friend (LINE share target picker) ---------- */
 function inviteBtnHtml() {
   return `<button id="invite">ชวนเพื่อน</button><div class="err" id="inviteErr"></div>`;
@@ -247,7 +270,7 @@ function renderRegister() {
       <div class="err" id="err"></div>
       ${inviteBtnHtml()}
       ${closeBtn()}
-      ${canCancel ? '<button class="secondary" id="cancel" style="color:var(--err)">ยกเลิกการลงทะเบียน</button>' : ''}</div>`;
+      ${canCancel ? '<button class="secondary" id="cancel" style="color:var(--err)">ยกเลิกการลงทะเบียน</button>' : ''}</div>` + attendeesHtml();
     bindInvite(e);
     const btn = document.getElementById('cancel');
     if (btn) btn.onclick = async () => {
@@ -272,7 +295,7 @@ function renderRegister() {
       <p>ลงทะเบียนในชื่อ <b>${esc(ctx.member.nickname)}</b> (${esc(ctx.member.organization)})</p>
       <div class="err" id="err"></div>
       <button id="go">ยืนยันลงทะเบียน</button>
-      <button class="secondary" onclick="renderMemberForm(renderRegister)">แก้ไขข้อมูลของฉัน</button></div>`;
+      <button class="secondary" onclick="renderMemberForm(renderRegister)">แก้ไขข้อมูลของฉัน</button></div>` + attendeesHtml();
   document.getElementById('go').onclick = async ev => {
     ev.target.disabled = true; ev.target.textContent = 'กำลังลงทะเบียน…';
     try {
