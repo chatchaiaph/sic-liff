@@ -102,6 +102,31 @@ function attendeesHtml() {
   </div>`;
 }
 
+/* ---------- Add to calendar ---------- */
+function calendarBtnsHtml(e) {
+  if (!e.calendar) return '';
+  return `<p class="muted" style="margin:18px 0 0">📅 เพิ่มลงปฏิทิน</p>
+    <div style="display:flex;gap:8px">
+      <button class="secondary" style="margin-top:8px" onclick="addToGoogle()">Google Calendar</button>
+      <button class="secondary" style="margin-top:8px" onclick="addToDevice()">ปฏิทินในเครื่อง (iPhone / อื่นๆ)</button>
+    </div>`;
+}
+function addToGoogle() {
+  const e = ctx.event;
+  const link = 'https://liff.line.me/' + LIFF_ID + '?page=register&event=' + encodeURIComponent(e.eventId);
+  const details = [e.speaker ? 'วิทยากร: ' + e.speaker : '', e.description || '', 'ลงทะเบียน/ยกเลิก: ' + link].filter(Boolean).join('\n');
+  const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+    + '&text=' + encodeURIComponent(e.title || '')
+    + '&dates=' + encodeURIComponent(e.calendar.dates)
+    + '&ctz=Asia%2FBangkok'
+    + '&location=' + encodeURIComponent(e.venue || '')
+    + '&details=' + encodeURIComponent(details);
+  liff.openWindow({ url, external: true });
+}
+function addToDevice() {
+  liff.openWindow({ url: API_URL + '?ics=' + encodeURIComponent(ctx.event.eventId), external: true });
+}
+
 /* ---------- Invite a friend (LINE share target picker) ---------- */
 function inviteBtnHtml() {
   return `<button id="invite">ชวนเพื่อน</button><div class="err" id="inviteErr"></div>`;
@@ -269,6 +294,7 @@ function renderRegister() {
       <p class="muted">เจอกันในงานนะครับ</p>
       <div class="err" id="err"></div>
       ${inviteBtnHtml()}
+      ${calendarBtnsHtml(e)}
       ${closeBtn()}
       ${canCancel ? '<button class="secondary" id="cancel" style="color:var(--err)">ยกเลิกการลงทะเบียน</button>' : ''}</div>` + attendeesHtml();
     bindInvite(e);
@@ -300,7 +326,7 @@ function renderRegister() {
     ev.target.disabled = true; ev.target.textContent = 'กำลังลงทะเบียน…';
     try {
       const r = await api('register');
-      showDone('🎉', 'ลงทะเบียนเรียบร้อย', `${e.title} · ${e.dateText}`, inviteBtnHtml());
+      showDone('🎉', 'ลงทะเบียนเรียบร้อย', `${e.title} · ${e.dateText}`, inviteBtnHtml() + calendarBtnsHtml(e));
       bindInvite(e);
     } catch (err) {
       document.getElementById('err').textContent = err.message;
